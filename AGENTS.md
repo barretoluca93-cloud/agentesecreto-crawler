@@ -28,3 +28,8 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Application architecture
+- Keep the single-page React tool in TanStack Start, with secret-backed engine calls in server functions; the deployment runtime cannot host Python/Chromium.
+- Keep the self-hosted Python/FastAPI crawler in `engine/`, independent of Lovable Cloud, using volatile jobs and API-key authentication; no database or commercial crawler is required.
+- Resolve and validate public DNS inside the HTTP connector, validate every redirect and browser resource, and enforce crawl scope; preflight-only DNS checks do not prevent SSRF rebinding.

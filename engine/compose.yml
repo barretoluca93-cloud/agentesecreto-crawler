@@ -1,0 +1,16 @@
+services:
+  crawler:
+    build:
+      context: ..
+      dockerfile: engine/Dockerfile
+    environment:
+      CRAWLER_API_KEY: ${CRAWLER_API_KEY:?Defina a API Key no ambiente}
+      CRAWLER_BROWSER: "1"
+    ports:
+      - "127.0.0.1:8000:8000"
+    init: true
+    restart: unless-stopped
+    mem_limit: 1g
+    shm_size: 256mb
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
