@@ -60,8 +60,22 @@ class Job:
                     warnings=self.warnings, error_details=self.errors[-20:],
                     finished_at=self.finished_at)
 
-    def markdown(self):
-        return '\n\n---\n\n'.join(d['markdown'] for d in self.documents)
+    def markdown(self, max_chars=None):
+        """Whole pages only. With max_chars, later pages are left out and the cut is stated in the text."""
+        separator = '\n\n---\n\n'
+        parts, used, omitted = [], 0, []
+        for d in self.documents:
+            size = len(d['markdown']) + (len(separator) if parts else 0)
+            if max_chars is not None and (omitted or used + size > max_chars):
+                omitted.append(d['url'])
+                continue
+            parts.append(d['markdown'])
+            used += size
+        text = separator.join(parts)
+        if omitted:
+            text += (separator + f'> Conteúdo limitado a {max_chars} caracteres: {len(omitted)} de '
+                     f'{len(self.documents)} páginas não incluídas:\n' + '\n'.join(f'> - {u}' for u in omitted))
+        return text, omitted
 
 
 def tidy(markdown):

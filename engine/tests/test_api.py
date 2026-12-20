@@ -58,7 +58,7 @@ def test_sync_endpoint_returns_markdown_for_a_bare_domain(client):
     body = response.json()
     assert body['status'] == 'completed' and body['pages'] == 1
     assert body['sources'] == [ROOT]
-    assert body['markdown'].startswith('# Olá')
+    assert body['markdown'].startswith('# Olá') and body['truncated'] is False
 
 
 def test_finished_executions_never_block_new_ones(client, monkeypatch):

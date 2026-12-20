@@ -80,9 +80,12 @@ Resposta (200):
   "pages": 12, "errors": 1, "skipped": 3, "warnings": [],
   "error_details": [{"url": "https://exemplo.com.br/x", "message": "Página indisponível (HTTP 404)."}],
   "sources": ["https://exemplo.com.br/", "…"],
+  "truncated": false, "omitted_sources": [],
   "markdown": "# Título\n\n**URL:** https://exemplo.com.br/\n\n## Conteúdo\n…\n\n---\n\n# Outra página…"
 }
 ```
+
+Para caber no contexto do agente, acrescente `&max_chars=100000`: entram só páginas inteiras até esse tamanho, e o texto termina com um aviso listando as páginas que ficaram de fora (também em `truncated` e `omitted_sources`). Sem `max_chars`, nada é cortado. O mesmo parâmetro vale em `GET /crawl/{id}/markdown`.
 
 Se não terminar no prazo, a resposta é **202** com o `id`: consulte `GET /crawl/{id}` e depois `GET /crawl/{id}/markdown`. Cada página leva pelo menos 1 s (cortesia com o site), então 15 páginas levam cerca de 20–40 s. Para agentes, use `max_pages` entre 10 e 25.
 

@@ -116,3 +116,13 @@ def test_skipped_urls_do_not_consume_the_page_budget():
     })
     job = run(site, max_pages=2)
     assert job.processed == 2 and job.skipped == 5
+
+
+def test_markdown_limit_keeps_whole_pages_and_states_the_cut():
+    job = Job(id='t', config=CrawlRequest(url=ROOT))
+    job.documents = [dict(url=ROOT + str(i), title=str(i), markdown='x' * 600) for i in range(3)]
+    full, omitted = job.markdown()
+    assert omitted == [] and full.count('x') == 1800
+    text, omitted = job.markdown(1300)
+    assert omitted == [ROOT + '2'] and text.count('x' * 600) == 2
+    assert '1 de 3 páginas não incluídas' in text and ROOT + '2' in text

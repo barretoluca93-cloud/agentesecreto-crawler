@@ -107,7 +107,8 @@ def create_app():
         return job.snapshot()
 
     @app.post('/crawl/sync', dependencies=[Depends(authenticate)])
-    async def start_and_wait(config: CrawlRequest, wait: int = Query(120, ge=5, le=300)):
+    async def start_and_wait(config: CrawlRequest, wait: int = Query(120, ge=5, le=300),
+                             max_chars: int | None = Query(None, ge=1000)):
         """One call for AI agents: waits for the crawl and returns the consolidated Markdown."""
         job, task = launch(config)
         try:
@@ -116,10 +117,11 @@ def create_app():
             body = job.snapshot()
             body['message'] = f'Ainda em andamento após {wait} s. Consulte GET /crawl/{job.id} e depois GET /crawl/{job.id}/markdown.'
             return JSONResponse(body, status_code=202)
+        text, omitted = job.markdown(max_chars)
         return dict(id=job.id, url=job.config.url, status=job.status, pages=job.processed,
                     errors=len(job.errors), skipped=job.skipped, warnings=job.warnings,
                     error_details=job.errors[-20:], sources=[d['url'] for d in job.documents],
-                    markdown=job.markdown())
+                    truncated=bool(omitted), omitted_sources=omitted, markdown=text)
 
     @app.get('/crawl/{id}', dependencies=[Depends(authenticate)])
     def status(id: str):
@@ -134,11 +136,11 @@ def create_app():
                     next_offset=next_offset if next_offset < len(job.documents) else None)
 
     @app.get('/crawl/{id}/markdown', response_class=PlainTextResponse, dependencies=[Depends(authenticate)])
-    def markdown(id: str):
+    def markdown(id: str, max_chars: int | None = Query(None, ge=1000)):
         job = get_job(id)
         if job.status not in ('completed', 'failed'):
             raise HTTPException(409, 'Aguarde o término da execução antes de obter o consolidado.')
-        return PlainTextResponse(job.markdown(), headers={'Content-Disposition': 'attachment; filename="crawl.md"', 'Cache-Control': 'no-store'})
+        return PlainTextResponse(job.markdown(max_chars)[0], headers={'Content-Disposition': 'attachment; filename="crawl.md"', 'Cache-Control': 'no-store'})
 
     @app.middleware('http')
     async def no_cache(request, call_next):
