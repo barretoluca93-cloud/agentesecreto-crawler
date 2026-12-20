@@ -100,3 +100,19 @@ def test_javascript_only_page_reports_instead_of_returning_empty_content():
                      ROOT: page('<html><body><div id="root"></div><script src="/app.js"></script></body></html>')})
     job = run(site)
     assert job.documents == [] and 'JavaScript' in job.errors[0]['message']
+
+
+def test_markdown_has_no_runs_of_blank_lines():
+    document, _, _ = extract('<main><h1>T</h1><p>a</p><br><br><br><div></div><div></div><p>b   </p></main>', ROOT)
+    assert '\n\n\n' not in document['markdown'] and '   \n' not in document['markdown']
+
+
+def test_skipped_urls_do_not_consume_the_page_budget():
+    links = ''.join(f'<a href="/privado/{i}">x</a>' for i in range(5)) + '<a href="/sobre">Sobre</a>'
+    site = FakeSite({
+        ROOT + 'robots.txt': dict(status=200, body=b'User-agent: *\nDisallow: /privado/', headers={}),
+        ROOT: page(f'<html><body><main><h1>Home</h1><p>{"texto " * 50}</p>{links}</main></body></html>'),
+        ROOT + 'sobre': page(ABOUT),
+    })
+    job = run(site, max_pages=2)
+    assert job.processed == 2 and job.skipped == 5

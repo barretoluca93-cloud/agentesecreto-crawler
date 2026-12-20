@@ -62,9 +62,34 @@ Nó **HTTP Request**, com o header `X-API-Key: <chave>` em todas as chamadas:
 
 Os resultados ficam na memória por 30 minutos e se perdem se o serviço reiniciar.
 
+## Usar por um agente de IA (uma chamada só)
+
+`POST /crawl/sync` inicia a extração, espera terminar (até `wait` segundos, padrão 120, máximo 300) e devolve o Markdown no mesmo JSON. O domínio pode vir sem `https://`.
+
+```sh
+curl -X POST "https://SEU-MOTOR/crawl/sync?wait=120" \
+  -H "X-API-Key: SUA_CHAVE" -H "Content-Type: application/json" \
+  -d '{"url": "exemplo.com.br", "max_pages": 15, "max_depth": 2}'
+```
+
+Resposta (200):
+
+```json
+{
+  "id": "…", "url": "https://exemplo.com.br/", "status": "completed",
+  "pages": 12, "errors": 1, "skipped": 3, "warnings": [],
+  "error_details": [{"url": "https://exemplo.com.br/x", "message": "Página indisponível (HTTP 404)."}],
+  "sources": ["https://exemplo.com.br/", "…"],
+  "markdown": "# Título\n\n**URL:** https://exemplo.com.br/\n\n## Conteúdo\n…\n\n---\n\n# Outra página…"
+}
+```
+
+Se não terminar no prazo, a resposta é **202** com o `id`: consulte `GET /crawl/{id}` e depois `GET /crawl/{id}/markdown`. Cada página leva pelo menos 1 s (cortesia com o site), então 15 páginas levam cerca de 20–40 s. Para agentes, use `max_pages` entre 10 e 25.
+
 ## Limites do motor
 
-- Até 2 execuções simultâneas e 8 guardadas ao mesmo tempo; 15 minutos por execução.
+- Até 2 execuções rodando ao mesmo tempo e até 8 entre rodando e na fila; 15 minutos por execução.
+- Resultados prontos ficam 30 minutos (no máximo 40 execuções ou 256 MiB; as mais antigas saem primeiro).
 - Até 500 páginas, profundidade 10, 8 MiB por página e 16 MiB de resultados por execução.
 - Intervalo mínimo de 1 s entre requisições (ou o `Crawl-delay` do robots.txt, se maior).
 - `exemplo.com` e `www.exemplo.com` são tratados como o mesmo site; outros subdomínios só com "Incluir subdomínios".

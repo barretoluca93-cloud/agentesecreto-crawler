@@ -1,5 +1,6 @@
 """Self-hosted, volatile crawler. No commercial APIs or persistent storage."""
 import asyncio
+import re
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -28,6 +29,9 @@ class CrawlRequest(BaseModel):
     @field_validator('url')
     @classmethod
     def validate_url(cls, value):
+        value = value.strip()
+        if '://' not in value:
+            value = 'https://' + value  # Agents usually send a bare domain.
         return normalize_url(value)
 
 
@@ -60,6 +64,12 @@ class Job:
         return '\n\n---\n\n'.join(d['markdown'] for d in self.documents)
 
 
+def tidy(markdown):
+    """Drop trailing spaces and runs of blank lines: fewer tokens for the agent, same content."""
+    lines = [line.rstrip() for line in markdown.splitlines()]
+    return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip()
+
+
 def extract(html, url):
     soup = BeautifulSoup(html, 'lxml')
     title_tag = soup.find('h1') or soup.find('title')
@@ -73,7 +83,7 @@ def extract(html, url):
         a['href'] = urljoin(url, a['href'])
     for img in content.select('img'):
         img.decompose()
-    text = markdownify(str(content), heading_style='ATX', strip=['img']).strip()
+    text = tidy(markdownify(str(content), heading_style='ATX', strip=['img']))
     if contact:
         text += '\n\n### Contato\n\n' + markdownify('\n'.join(contact), heading_style='ATX').strip()
     safe_title = ' '.join(str(title).split())
@@ -94,7 +104,7 @@ def decode(body, charset=None):
 def default_session():
     return aiohttp.ClientSession(
         connector=connector(), timeout=aiohttp.ClientTimeout(total=35), trust_env=False,
-        headers={'User-Agent': AGENT + '/1.0', 'Accept': 'text/html,application/xhtml+xml,application/xml,text/plain'})
+        headers={'User-Agent': AGENT + '/1.0', 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.5'})
 
 
 class Engine:
@@ -249,7 +259,8 @@ class Engine:
                 self.session = session
                 for url in await self.sitemap():
                     enqueue(url, 1)
-                while queue and job.processed + len(job.errors) + job.skipped < config.max_pages:
+                # Skipped URLs (robots, duplicates, non-HTML) do not use the page budget, but are capped.
+                while queue and job.processed + len(job.errors) < config.max_pages and job.skipped < config.max_pages * 4:
                     url, depth = queue.popleft()
                     job.current_url = url
                     try:

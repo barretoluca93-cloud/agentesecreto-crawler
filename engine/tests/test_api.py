@@ -50,3 +50,21 @@ def test_full_crawl_flow(client):
     markdown = client.get(f'/crawl/{id}/markdown', headers=headers)
     assert markdown.text.startswith('# Olá') and '**URL:** https://exemplo.com.br/' in markdown.text
     assert client.get('/crawl/inexistente', headers=headers).status_code == 404
+
+
+def test_sync_endpoint_returns_markdown_for_a_bare_domain(client):
+    response = client.post('/crawl/sync?wait=30', json={'url': 'exemplo.com.br', 'max_pages': 5}, headers={'X-API-Key': KEY})
+    assert response.status_code == 200
+    body = response.json()
+    assert body['status'] == 'completed' and body['pages'] == 1
+    assert body['sources'] == [ROOT]
+    assert body['markdown'].startswith('# Olá')
+
+
+def test_finished_executions_never_block_new_ones(client, monkeypatch):
+    import engine.app as app_module
+    monkeypatch.setattr(app_module, 'MAX_STORED', 2)
+    headers = {'X-API-Key': KEY}
+    ids = [client.post('/crawl/sync', json={'url': ROOT}, headers=headers).json()['id'] for _ in range(4)]
+    assert client.get(f'/crawl/{ids[-1]}', headers=headers).status_code == 200
+    assert client.get(f'/crawl/{ids[0]}', headers=headers).status_code == 404

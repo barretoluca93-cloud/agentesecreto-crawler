@@ -7,12 +7,14 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from engine.crawler import CrawlRequest, Engine, Job
 
 TTL = 1800
-MAX_JOBS = 8
+MAX_ACTIVE = 8                     # queued + running executions
+MAX_STORED = 40                    # finished executions kept for download
+MAX_STORED_BYTES = 256 * 1024 * 1024
 
 
 def create_app():
@@ -28,6 +30,16 @@ def create_app():
         for id, job in list(jobs.items()):
             if job.finished_at and now - job.finished_at > TTL:
                 del jobs[id]
+        # Finished results are evicted oldest first so they never block new executions.
+        finished = sorted((j for j in jobs.values() if j.finished_at), key=lambda j: j.finished_at)
+        total = sum(j.result_bytes for j in finished)
+        while finished and (len(finished) > MAX_STORED or total > MAX_STORED_BYTES):
+            oldest = finished.pop(0)
+            total -= oldest.result_bytes
+            del jobs[oldest.id]
+
+    def active_count():
+        return sum(1 for j in jobs.values() if not j.finished_at)
 
     async def authenticate(x_api_key: str = Header(default='')):
         if not hmac.compare_digest(x_api_key.encode(), key.encode()):
@@ -69,10 +81,10 @@ def create_app():
     def health():
         return {'status': 'ok', 'browser_enabled': os.environ.get('CRAWLER_BROWSER') == '1', 'retention_seconds': TTL}
 
-    @app.post('/crawl', status_code=202, dependencies=[Depends(authenticate)])
-    async def start(config: CrawlRequest):
-        if len(jobs) >= MAX_JOBS:
-            raise HTTPException(503, 'Capacidade temporária atingida; aguarde a expiração das execuções.')
+    def launch(config):
+        prune()
+        if active_count() >= MAX_ACTIVE:
+            raise HTTPException(503, 'Motor ocupado: 8 execuções em andamento. Tente novamente em alguns minutos.')
         id = secrets.token_urlsafe(32)
         job = Job(id=id, config=config)
         jobs[id] = job
@@ -87,7 +99,27 @@ def create_app():
         task = asyncio.create_task(run())
         tasks.add(task)
         task.add_done_callback(tasks.discard)
+        return job, task
+
+    @app.post('/crawl', status_code=202, dependencies=[Depends(authenticate)])
+    async def start(config: CrawlRequest):
+        job, _ = launch(config)
         return job.snapshot()
+
+    @app.post('/crawl/sync', dependencies=[Depends(authenticate)])
+    async def start_and_wait(config: CrawlRequest, wait: int = Query(120, ge=5, le=300)):
+        """One call for AI agents: waits for the crawl and returns the consolidated Markdown."""
+        job, task = launch(config)
+        try:
+            await asyncio.wait_for(asyncio.shield(task), timeout=wait)
+        except asyncio.TimeoutError:
+            body = job.snapshot()
+            body['message'] = f'Ainda em andamento após {wait} s. Consulte GET /crawl/{job.id} e depois GET /crawl/{job.id}/markdown.'
+            return JSONResponse(body, status_code=202)
+        return dict(id=job.id, url=job.config.url, status=job.status, pages=job.processed,
+                    errors=len(job.errors), skipped=job.skipped, warnings=job.warnings,
+                    error_details=job.errors[-20:], sources=[d['url'] for d in job.documents],
+                    markdown=job.markdown())
 
     @app.get('/crawl/{id}', dependencies=[Depends(authenticate)])
     def status(id: str):
