@@ -17,16 +17,17 @@ Guarde-a: ela vai no EasyPanel, no Lovable e no n8n.
 
 1. No projeto do EasyPanel, crie um serviço **App** (ex.: `crawler`).
 2. **Source → GitHub**: repositório `agentesecreto-crawler`, branch `main` (ou esta branch, para testar antes).
-3. **Build → Dockerfile**, com o caminho `engine/Dockerfile`. O contexto de build é a raiz do repositório.
+3. **Source → Build path**: `/engine`. **Build → Dockerfile**, arquivo `Dockerfile`. O contexto de build é a pasta `engine/`.
 4. **Environment**:
    ```
    CRAWLER_API_KEY=<a chave gerada no passo 1>
    CRAWLER_BROWSER=1
    ```
+   Só essas duas variáveis. `CRAWLER_ENGINE_URL` **não** vai aqui: ela é configurada no Lovable (passo 4).
    Use `CRAWLER_BROWSER=0` se o servidor tiver pouca memória; páginas que dependem de JavaScript serão relatadas como erro, nunca simuladas.
 5. **Domains**: adicione um domínio (ex.: `crawler.seudominio.com.br`) com HTTPS ativo, apontando para a **porta 8000**.
 6. **Resources** (recomendado): 1 GB de memória. Se houver opção de `shm_size`, use 256 MB para o Chromium.
-7. Clique em **Deploy**. O primeiro build demora alguns minutos porque instala o Chromium.
+7. Clique em **Deploy**. O primeiro build demora alguns minutos porque baixa a imagem oficial do Playwright (com o Chromium já incluso).
 
 O contêiner já traz um `HEALTHCHECK` em `/livez`, que não exige chave e não expõe dados.
 
@@ -74,4 +75,5 @@ Os resultados ficam na memória por 30 minutos e se perdem se o serviço reinici
 pip install -r engine/requirements-dev.txt
 python -m pytest engine/tests
 CRAWLER_API_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))") docker compose -f engine/compose.yml up --build
+# ou: docker build -t crawler engine/
 ```

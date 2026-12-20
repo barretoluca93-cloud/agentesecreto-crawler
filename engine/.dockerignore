@@ -1,7 +1,6 @@
-node_modules
-.git
 **/__pycache__
 **/*.pyc
 .pytest_cache
-dist
-.output
+tests
+compose.yml
+*.md

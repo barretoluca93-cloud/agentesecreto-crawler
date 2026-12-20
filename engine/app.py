@@ -55,6 +55,11 @@ def create_app():
             raise HTTPException(404, 'Execução não encontrada ou expirada. Resultados duram 30 minutos após a conclusão.')
         return jobs[id]
 
+    @app.get('/', include_in_schema=False)
+    def root():
+        # Opening the domain in a browser should confirm the service, not look like an error.
+        return {'service': 'Agente Secreto Crawler', 'status': 'ok', 'docs': 'Envie X-API-Key para /health e /crawl.'}
+
     @app.get('/livez', include_in_schema=False)
     def livez():
         # Unauthenticated liveness for EasyPanel/Docker; reveals nothing about jobs or config.
