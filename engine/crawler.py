@@ -7,7 +7,7 @@ from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
 import aiohttp
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, UnicodeDammit
 from markdownify import markdownify
 from pydantic import BaseModel, Field, field_validator
 
@@ -80,8 +80,26 @@ def extract(html, url):
     return dict(url=url, title=safe_title, markdown=f'# {safe_title}\n\n**URL:** {url}\n\n## Conteúdo\n\n{text}\n'), links, len(content.get_text(' ', strip=True))
 
 
+def decode(body, charset=None):
+    """Honor the HTTP charset; otherwise detect it from the document (meta tag, BOM)."""
+    if charset:
+        try:
+            return body.decode(charset, errors='replace')
+        except LookupError:
+            pass
+    detected = UnicodeDammit(body, ['utf-8', 'windows-1252']).unicode_markup
+    return detected if detected is not None else body.decode('utf-8', errors='replace')
+
+
+def default_session():
+    return aiohttp.ClientSession(
+        connector=connector(), timeout=aiohttp.ClientTimeout(total=35), trust_env=False,
+        headers={'User-Agent': AGENT + '/1.0', 'Accept': 'text/html,application/xhtml+xml,application/xml,text/plain'})
+
+
 class Engine:
-    def __init__(self, job, browser_enabled=False, delay=1.0):
+    def __init__(self, job, browser_enabled=False, delay=1.0, session_factory=default_session):
+        self.session_factory = session_factory
         self.job = job
         self.browser_enabled = browser_enabled
         self.delay = max(1.0, delay)
@@ -111,12 +129,7 @@ class Engine:
                     body.extend(chunk)
                     if len(body) > MAX_BODY:
                         raise CrawlError('Página excede 8 MiB; não foi truncada nem extraída.')
-                charset = response.charset or 'utf-8'
-                try:
-                    text = bytes(body).decode(charset, errors='replace')
-                except LookupError:
-                    text = bytes(body).decode('utf-8', errors='replace')
-                return url, response.status, dict(response.headers), text, bytes(body)
+                return url, response.status, dict(response.headers), decode(bytes(body), response.charset), bytes(body)
         raise CrawlError('Número máximo de redirecionamentos excedido.')
 
     async def allowed(self, url):
@@ -127,7 +140,8 @@ class Engine:
             self.robots[origin] = None  # Prevent recursion on redirects.
             try:
                 _, status, _, text, _ = await self.request(origin + '/robots.txt', robots_check=False)
-                if status == 404 or status == 410:
+                if 400 <= status < 500:
+                    # RFC 9309: an unavailable robots.txt (4xx) means no restrictions.
                     parser.parse([])
                 elif status == 200:
                     parser.parse(text.splitlines())
@@ -135,6 +149,7 @@ class Engine:
                     rate = parser.request_rate(AGENT) or parser.request_rate('*')
                     self.delay = max(self.delay, crawl_delay, rate.seconds / rate.requests if rate and rate.requests else 0)
                 else:
+                    # RFC 9309: an unreachable robots.txt (5xx) means complete disallow.
                     raise CrawlError(f'robots.txt indisponível (HTTP {status}).')
                 self.robots[origin] = parser
             except Exception as exc:
@@ -229,10 +244,8 @@ class Engine:
                 seen.add(value)
                 queue.append((value, depth))
                 job.found = len(seen)
-        timeout = aiohttp.ClientTimeout(total=35)
         try:
-            async with aiohttp.ClientSession(connector=connector(), timeout=timeout, trust_env=False,
-                                            headers={'User-Agent': AGENT + '/1.0', 'Accept': 'text/html,application/xhtml+xml,application/xml,text/plain'}) as session:
+            async with self.session_factory() as session:
                 self.session = session
                 for url in await self.sitemap():
                     enqueue(url, 1)
