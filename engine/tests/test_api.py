@@ -26,6 +26,7 @@ def test_requires_api_key(client):
     assert client.get('/health').status_code == 401
     assert client.get('/health', headers={'X-API-Key': 'errada'}).status_code == 401
     assert client.get('/livez').json() == {'status': 'ok'}
+    assert client.get('/').status_code == 200
 
 
 def test_rejects_internal_targets(client):
