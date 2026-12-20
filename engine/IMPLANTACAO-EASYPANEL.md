@@ -27,7 +27,7 @@ Guarde-a: ela vai no EasyPanel, no Lovable e no n8n.
    Use `CRAWLER_BROWSER=0` se o servidor tiver pouca memória; páginas que dependem de JavaScript serão relatadas como erro, nunca simuladas.
 5. **Domains**: adicione um domínio (ex.: `crawler.seudominio.com.br`) com HTTPS ativo, apontando para a **porta 8000**.
 6. **Resources** (recomendado): 1 GB de memória. Se houver opção de `shm_size`, use 256 MB para o Chromium.
-7. Clique em **Deploy**. O primeiro build demora alguns minutos porque instala o Chromium.
+7. Clique em **Deploy**. O primeiro build demora alguns minutos porque baixa a imagem oficial do Playwright (com o Chromium já incluso).
 
 O contêiner já traz um `HEALTHCHECK` em `/livez`, que não exige chave e não expõe dados.
 
