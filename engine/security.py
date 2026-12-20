@@ -53,9 +53,16 @@ def normalize_url(value: str) -> str:
     return urlunsplit((parts.scheme.lower(), netloc, path, parts.query, ''))
 
 
+def _strip_www(host: str) -> str:
+    return host[4:] if host.startswith('www.') else host
+
+
 def in_scope(url: str, root: str, include_subdomains: bool) -> bool:
-    host = urlsplit(url).hostname or ''
-    base = urlsplit(root).hostname or ''
+    """`exemplo.com` and `www.exemplo.com` are the same site; other subdomains need opt-in."""
+    host = _strip_www(urlsplit(url).hostname or '')
+    base = _strip_www(urlsplit(root).hostname or '')
+    if not host or not base:
+        return False
     return host == base or (include_subdomains and host.endswith('.' + base))
 
 

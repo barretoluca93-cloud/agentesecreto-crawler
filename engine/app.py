@@ -55,6 +55,11 @@ def create_app():
             raise HTTPException(404, 'Execução não encontrada ou expirada. Resultados duram 30 minutos após a conclusão.')
         return jobs[id]
 
+    @app.get('/livez', include_in_schema=False)
+    def livez():
+        # Unauthenticated liveness for EasyPanel/Docker; reveals nothing about jobs or config.
+        return {'status': 'ok'}
+
     @app.get('/health', dependencies=[Depends(authenticate)])
     def health():
         return {'status': 'ok', 'browser_enabled': os.environ.get('CRAWLER_BROWSER') == '1', 'retention_seconds': TTL}
