@@ -1,8 +1,8 @@
 services:
   crawler:
     build:
-      context: ..
-      dockerfile: engine/Dockerfile
+      context: .
+      dockerfile: Dockerfile
     environment:
       CRAWLER_API_KEY: ${CRAWLER_API_KEY:?Defina a API Key no ambiente}
       CRAWLER_BROWSER: "1"
