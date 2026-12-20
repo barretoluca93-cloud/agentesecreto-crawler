@@ -1,13 +1,20 @@
 import type { ApiResult } from './crawler';
 
+/** HTTPS everywhere; plain HTTP only for an internal Docker service name such as `n8n_crawler`, which never leaves the server. */
+export function engineUrlAllowed(url: URL): boolean {
+  if (url.username || url.password || url.search || url.hash) return false;
+  if (url.protocol === 'https:') return true;
+  return url.protocol === 'http:' && /^[a-z0-9_-]+$/i.test(url.hostname) && url.hostname !== 'localhost';
+}
+
 export async function engineRequest<T>(path: string, options?: { body?: unknown; text?: boolean }): Promise<ApiResult<T>> {
   const base = process.env['CRAWLER_ENGINE_URL'];
   const key = process.env['CRAWLER_API_KEY'];
   if (!base || !key) return { ok: false, message: 'Motor não conectado. Configure CRAWLER_ENGINE_URL e CRAWLER_API_KEY no servidor da interface.' };
   try {
     const url = new URL(base);
-    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
-      return { ok: false, message: 'O endereço do motor deve usar HTTPS, sem credenciais ou parâmetros.' };
+    if (!engineUrlAllowed(url)) {
+      return { ok: false, message: 'O endereço do motor deve usar HTTPS (ou HTTP só na rede interna do EasyPanel), sem credenciais ou parâmetros.' };
     }
     const response = await fetch(`${base.replace(/\/$/, '')}${path}`, {
       method: options?.body ? 'POST' : 'GET',

@@ -19,3 +19,14 @@ describe('Crawl limits from the brief', () => {
     expect(jobInput.safeParse({ id: '../health' }).success).toBe(false);
   });
 });
+
+describe('Engine address', () => {
+  it('accepts HTTPS and HTTP only for internal service names', async () => {
+    const { engineUrlAllowed } = await import('@/lib/crawler.server');
+    expect(engineUrlAllowed(new URL('https://crawler.exemplo.com.br'))).toBe(true);
+    expect(engineUrlAllowed(new URL('http://n8n_crawler:8000'))).toBe(true);
+    expect(engineUrlAllowed(new URL('http://crawler.exemplo.com.br'))).toBe(false);
+    expect(engineUrlAllowed(new URL('http://localhost:8000'))).toBe(false);
+    expect(engineUrlAllowed(new URL('https://user:pw@crawler.exemplo.com.br'))).toBe(false);
+  });
+});

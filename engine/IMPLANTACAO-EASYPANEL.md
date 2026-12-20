@@ -77,3 +77,20 @@ python -m pytest engine/tests
 CRAWLER_API_KEY=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))") docker compose -f engine/compose.yml up --build
 # ou: docker build -t crawler engine/
 ```
+
+## Interface no EasyPanel (opcional, em vez do Lovable)
+
+A interface também pode rodar no EasyPanel, no mesmo projeto do motor. Ela não usa Supabase nem Lovable Cloud: só precisa do endereço e da chave do motor. Em uso consome perto de 40–250 MB de RAM; o build usa mais por alguns minutos.
+
+1. Crie outro serviço **App** (ex.: `interface`) no mesmo projeto.
+2. **Source → GitHub**: mesmo repositório e branch. **Build path**: `/` (raiz). **Build → Dockerfile**, arquivo `Dockerfile` (o da raiz, não o de `engine/`).
+3. **Environment**:
+   ```
+   CRAWLER_ENGINE_URL=http://n8n_crawler:8000
+   CRAWLER_API_KEY=<a mesma chave do motor>
+   ```
+   `n8n_crawler` é o nome interno do motor no EasyPanel (`<projeto>_<serviço>`). HTTP sem TLS só é aceito para esses nomes internos; um domínio público precisa de HTTPS.
+4. **Domains**: um domínio com HTTPS apontando para a **porta 3000**.
+5. **Deploy** e abra o domínio: o painel deve mostrar "Motor conectado".
+
+Com a interface e o n8n no mesmo projeto falando com o motor pela rede interna (`http://n8n_crawler:8000`), o domínio público do motor deixa de ser necessário e pode ser removido. A página não tem login: quem tiver o endereço da interface consegue iniciar extrações.
